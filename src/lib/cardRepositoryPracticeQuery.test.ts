@@ -3,6 +3,7 @@ import type { CardData } from '../types/card';
 
 const mocks = vi.hoisted(() => ({
   getDocs: vi.fn(),
+  getDocsFromCache: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -12,6 +13,7 @@ vi.mock('firebase/firestore', () => ({
   endAt: vi.fn(),
   getCountFromServer: vi.fn(),
   getDocs: mocks.getDocs,
+  getDocsFromCache: mocks.getDocsFromCache,
   getDocsFromServer: vi.fn(),
   getDoc: vi.fn(),
   limit: vi.fn((...args: unknown[]) => ({ type: 'limit', args })),
@@ -49,6 +51,21 @@ const cardIds = (cards: readonly CardData[]) => cards.map(card => card.id);
 describe('fetchPracticeCards query count', () => {
   beforeEach(() => {
     mocks.getDocs.mockReset();
+    mocks.getDocsFromCache.mockReset();
+  });
+
+  it('answers every query from the cache, and never waits on the server, when the device is offline', async () => {
+    mocks.getDocsFromCache
+      .mockResolvedValueOnce(snapshotFor(['due-1']))
+      .mockResolvedValueOnce(snapshotFor(['new-1']))
+      .mockResolvedValueOnce(snapshotFor(['rot-1', 'rot-2', 'rot-3', 'rot-4', 'rot-5']));
+
+    const cards = await fetchPracticeCards({} as never, 'user-1', 5, { offline: true });
+
+    expect(mocks.getDocs).not.toHaveBeenCalled();
+    expect(mocks.getDocsFromCache).toHaveBeenCalledTimes(3);
+    expect(cardIds(cards).slice(0, 2)).toEqual(['due-1', 'new-1']);
+    expect(cards).toHaveLength(5);
   });
 
   it('returns due cards alone and issues a single query when the due pool already fills the request', async () => {

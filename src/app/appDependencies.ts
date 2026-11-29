@@ -67,7 +67,7 @@ const practicePool = practiceDatabase ? {
     ownerId: string,
     maximum: number,
     options: { includeFuture: boolean; targetLanguage?: string; customDeck: PracticeDeckScope },
-  ) => fetchPracticeCards(practiceDatabase, ownerId, maximum, options),
+  ) => fetchPracticeCards(practiceDatabase, ownerId, maximum, { ...options, offline: globalThis.navigator?.onLine === false }),
   classifyFailure: (error: unknown) => isQuotaError(error) ? 'quota' as const : 'unavailable' as const,
 } : null;
 

@@ -191,7 +191,23 @@ describe('app dependency composition', () => {
       mocks.database,
       'owner-1',
       25,
-      { includeFuture: false, customDeck: { kind: 'deck', name: 'IELTS' } },
+      { includeFuture: false, customDeck: { kind: 'deck', name: 'IELTS' }, offline: false },
+    );
+  });
+
+  it('asks the practice pool for cached cards while the device reports no connection', async () => {
+    mocks.fetchPracticeCards.mockResolvedValue([]);
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      await appDependencies.practice.pool?.load('owner-1', 25, { includeFuture: true, customDeck: { kind: 'all' } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(mocks.fetchPracticeCards).toHaveBeenLastCalledWith(
+      mocks.database,
+      'owner-1',
+      25,
+      { includeFuture: true, customDeck: { kind: 'all' }, offline: true },
     );
   });
 
