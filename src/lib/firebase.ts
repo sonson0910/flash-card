@@ -20,6 +20,7 @@ import {
   memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
+  terminate,
   type Firestore,
 } from 'firebase/firestore';
 // Type-only: erased at compile time, so this never pulls the 'firebase/functions'
@@ -101,6 +102,8 @@ function connectEmulatorsForTests(auth: Auth, db: Firestore) {
       await signInWithCustomToken(auth, token);
     },
     getCurrentUid: () => auth.currentUser?.uid ?? null,
+    // Ends this document's Firestore client and waits until its claim on the shared cache is released.
+    terminateFirestore: () => terminate(db),
   };
 }
 

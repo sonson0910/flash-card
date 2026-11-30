@@ -163,6 +163,7 @@ const MISSING_HOOK_MESSAGE = [
 type SonFlashTestHooks = {
   signInWithCustomToken(token: string): Promise<void>;
   getCurrentUid(): string | null;
+  terminateFirestore(): Promise<void>;
 };
 
 declare global {
@@ -398,6 +399,10 @@ export const test = base.extend<EmulatorFixtures, EmulatorWorkerFixtures>({
       bootstrapUrl.searchParams.set('view', 'today');
       await page.goto(bootstrapUrl.href);
       await signInInPlace(page);
+      // The bootstrap document has just started a Firestore client. Leaving it while that client is still taking
+      // its claim on the shared cache can leave the claim behind, and the next document then waits seconds for
+      // it to lapse before it may talk to the server. Ending the client releases the claim first.
+      await page.evaluate(() => window.__SONFLASH_TEST__!.terminateFirestore());
       await page.goto(url);
       if (!isLandingTarget) {
         await page.waitForFunction(

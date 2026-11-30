@@ -6,6 +6,7 @@ import {
   endAt,
   getCountFromServer as getCount,
   getDocs,
+  getDocsFromCache,
   getDocsFromServer,
   getDoc,
   limit,
@@ -134,6 +135,12 @@ export interface PracticeCardOptions {
   now?: Date;
   /** Course-scoped practice filters the primary collection by target language. */
   targetLanguage?: string;
+  /**
+   * The device reports no connection. A server-first read then only answers once Firestore itself has given up
+   * on the server, which takes seconds while another tab's claim on the connection is still fresh (a tab that
+   * was closed without unloading leaves one behind). The cache holds the same answer and gives it at once.
+   */
+  offline?: boolean;
 }
 
 const EMPTY_FILTERS: CardQueryState = {
@@ -875,6 +882,7 @@ export async function fetchPracticeCards(
   options: PracticeCardOptions = {},
 ): Promise<CardData[]> {
   const maximumCards = Math.max(1, Math.min(100, Math.floor(maximum)));
+  const read = options.offline ? getDocsFromCache : getDocs;
   const maxNewPracticeCards = 5;
   const now = options.now ?? new Date();
   const languageConstraint: QueryConstraint[] = options.targetLanguage
@@ -884,7 +892,7 @@ export async function fetchPracticeCards(
   let dueCards: CardData[] = [];
   let queueError: unknown;
   try {
-    const dueSnapshot = await getDocs(query(
+    const dueSnapshot = await read(query(
       cardsCollection(db, userId),
       ...languageConstraint,
       ...deckConstraints,
@@ -902,7 +910,7 @@ export async function fetchPracticeCards(
     let newCards: CardData[] = [];
     if (dueCards.length < maximumCards) {
       try {
-        const newSnapshot = await getDocs(query(
+        const newSnapshot = await read(query(
           cardsCollection(db, userId),
           ...languageConstraint,
           ...deckConstraints,
@@ -925,7 +933,7 @@ export async function fetchPracticeCards(
   let weakCards: CardData[] = [];
   if (scheduledCards.length < maximumCards) {
     try {
-      const weakSnapshot = await getDocs(query(
+      const weakSnapshot = await read(query(
         cardsCollection(db, userId),
         ...languageConstraint,
         ...deckConstraints,
@@ -945,7 +953,7 @@ export async function fetchPracticeCards(
   let newCards: CardData[] = [];
   if (scheduledCards.length < maximumCards) {
     try {
-      const newSnapshot = await getDocs(query(
+      const newSnapshot = await read(query(
         cardsCollection(db, userId),
         ...languageConstraint,
         ...deckConstraints,
@@ -964,7 +972,7 @@ export async function fetchPracticeCards(
   let reviewedCards: CardData[] = [];
   if (scheduledCards.length < maximumCards) {
     try {
-      const reviewedSnapshot = await getDocs(query(
+      const reviewedSnapshot = await read(query(
         cardsCollection(db, userId),
         ...languageConstraint,
         ...deckConstraints,
@@ -985,7 +993,7 @@ export async function fetchPracticeCards(
 
   const sampleSize = Math.min(100, Math.max(maximumCards, (maximumCards - scheduledCards.length) * 2));
   const pivot = createDailyPracticePivot(userId, now);
-  const rotatedSnapshot = await getDocs(query(
+  const rotatedSnapshot = await read(query(
     cardsCollection(db, userId),
     ...languageConstraint,
     ...deckConstraints,
@@ -1001,7 +1009,7 @@ export async function fetchPracticeCards(
   // beginning is only worth its read cost when the combined pool is still
   // short of that cap; otherwise every card it would return is discarded.
   if (rotatedCards.length < sampleSize && scheduledCards.length + rotatedCards.length < maximumCards) {
-    const wrappedSnapshot = await getDocs(query(
+    const wrappedSnapshot = await read(query(
       cardsCollection(db, userId),
       ...languageConstraint,
       ...deckConstraints,
